@@ -1,0 +1,14 @@
+node_modules/
+build/
+dist/
+sign/
+
+# Local signing material and credentials
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+.env
+.env.*
+!.env.example

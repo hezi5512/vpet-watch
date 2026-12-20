@@ -1,0 +1,10 @@
+{
+  "name": "vpet-watch",
+  "version": "1.6.0",
+  "description": "虚拟桌宠模拟器 BlueOS 手表移植版（挂机电子宠物）",
+  "scripts": {
+    "assets": "node ./scripts/prepare-assets.js",
+    "test": "node ./scripts/test-logic.mjs",
+    "verify": "node ./scripts/verify-project.mjs"
+  }
+}

@@ -1,0 +1,265 @@
+<template>
+  <div class="page">
+    <div class="header">
+      <text class="title">互动</text>
+      <text class="mode">{{ modeText }}</text>
+    </div>
+
+    <image class="pet-image" src="{{ petImage }}" />
+    <div class="talk-box">
+      <text class="talk-text">{{ talkText }}</text>
+    </div>
+    <text class="counts">摸头 {{ headCount }} · 摸身 {{ bodyCount }} · 抱起 {{ raiseCount }}</text>
+
+    <div class="actions">
+      <div class="action-row">
+        <input class="action-btn head-btn" type="button" value="摸头" onclick="touchHead" />
+        <input class="action-btn body-btn" type="button" value="摸身" onclick="touchBody" />
+      </div>
+      <div class="action-row">
+        <input class="action-btn raise-btn" type="button" value="抱起" onclick="raisePet" />
+        <input class="action-btn sleep-btn" type="button" value="{{ sleepText }}" onclick="toggleSleep" />
+      </div>
+    </div>
+  </div>
+</template>
+
+<script>
+  import prompt from '@blueos.window.prompt'
+  import vibrator from '@blueos.hardware.vibrator.vibrator'
+  import game from '../../common/game.js'
+  import images from '../../common/images.js'
+
+  const ANIMATION_MS = 650
+
+  export default {
+    data: {
+      modeText: '普通',
+      talkText: '想怎么陪我玩？',
+      petImage: '/assets/images/pet/idle_nomal_1.png',
+      sleepText: '睡觉',
+      headCount: 0,
+      bodyCount: 0,
+      raiseCount: 0,
+      frame: 0,
+    },
+
+    onInit() {
+      this._effectTimer = null
+      this._animationTimer = null
+      this._effect = null
+    },
+
+    onShow() {
+      const self = this
+      game.sync(function () {
+        self.refresh()
+        self.startAnimation()
+      })
+    },
+
+    onHide() {
+      this.stopAnimation()
+      this.clearEffect()
+    },
+
+    onDestroy() {
+      this.stopAnimation()
+      this.clearEffect()
+    },
+
+    refresh() {
+      const v = game.getView()
+      this.modeText = v.modeText
+      this.sleepText = v.petState === 'sleep' ? '唤醒' : '睡觉'
+      this.headCount = v.touchHeadCount
+      this.bodyCount = v.touchBodyCount
+      this.raiseCount = v.raiseCount
+      this.refreshPetImage(v)
+    },
+
+    refreshPetImage(view) {
+      const v = view || game.getView()
+      this.petImage = images.get(
+        v.petState,
+        v.mode,
+        v.workGraph,
+        this.frame,
+        this._effect
+      )
+    },
+
+    startAnimation() {
+      const self = this
+      this.stopAnimation()
+      this._animationTimer = setInterval(function () {
+        self.frame = (self.frame + 1) % 8
+        self.refreshPetImage()
+      }, ANIMATION_MS)
+    },
+
+    stopAnimation() {
+      if (this._animationTimer) clearInterval(this._animationTimer)
+      this._animationTimer = null
+    },
+
+    touchHead() {
+      const r = game.pet()
+      this.handleResult(r, 'touch', '摸摸头最舒服了。')
+    },
+
+    touchBody() {
+      const r = game.touchBody()
+      this.handleResult(r, 'body', '嘿嘿，有点痒。')
+    },
+
+    raisePet() {
+      const r = game.raise()
+      this.handleResult(r, 'raise', '看得更高啦！')
+    },
+
+    toggleSleep() {
+      const r = game.toggleSleep()
+      if (!r.ok) {
+        prompt.showToast({ message: r.msg, duration: 0 })
+        return
+      }
+      this.vibrate()
+      this.talkText = r.sleeping ? '晚安，做个好梦。' : '早上好！'
+      this.refresh()
+    },
+
+    handleResult(result, effect, talk) {
+      if (!result.ok) {
+        prompt.showToast({ message: result.msg, duration: 0 })
+        return
+      }
+      this.vibrate()
+      this.refresh()
+      this.talkText = talk
+      this.showEffect(effect)
+    },
+
+    showEffect(effect) {
+      const self = this
+      this._effect = effect
+      this.refreshPetImage()
+      if (this._effectTimer) clearTimeout(this._effectTimer)
+      this._effectTimer = setTimeout(function () {
+        self._effectTimer = null
+        self._effect = null
+        self.refreshPetImage()
+      }, 900)
+    },
+
+    clearEffect() {
+      if (this._effectTimer) clearTimeout(this._effectTimer)
+      this._effectTimer = null
+      this._effect = null
+    },
+
+    vibrate() {
+      if (!game.state.vibrate) return
+      try {
+        vibrator.vibrate({ mode: 'short' })
+      } catch (e) {}
+    },
+  }
+</script>
+
+<style>
+  .page {
+    width: 390px;
+    height: 450px;
+    flex-direction: column;
+    align-items: center;
+    background-color: #eaf7fd;
+  }
+
+  .header {
+    width: 350px;
+    height: 46px;
+    margin-top: 4px;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    border-radius: 6px;
+    background-color: #08a1dc;
+  }
+
+  .title { margin-left: 12px; font-size: 27px; color: #ffffff; font-weight: bold; }
+  .mode { margin-right: 12px; font-size: 18px; color: #e9f8fe; }
+
+  .pet-image {
+    width: 210px;
+    height: 210px;
+    object-fit: contain;
+  }
+
+  .talk-box {
+    width: 350px;
+    height: 40px;
+    padding: 0 12px;
+    border-radius: 6px;
+    background-color: #ffffff;
+    align-items: center;
+  }
+
+  .talk-text {
+    width: 326px;
+    font-size: 18px;
+    color: #13283b;
+    text-align: center;
+    lines: 1;
+  }
+
+  .counts {
+    width: 350px;
+    height: 32px;
+    line-height: 32px;
+    font-size: 15px;
+    color: #5a7180;
+    text-align: center;
+  }
+
+  .actions {
+    width: 350px;
+    height: 110px;
+    flex-direction: column;
+    justify-content: space-around;
+  }
+
+  .action-row {
+    width: 350px;
+    height: 48px;
+    flex-direction: row;
+    justify-content: space-between;
+  }
+
+  .action-btn {
+    width: 169px;
+    height: 44px;
+    border-radius: 6px;
+    color: #ffffff;
+    font-size: 21px;
+  }
+
+  .head-btn { background-color: #08a1dc; }
+  .body-btn { background-color: #1d7fbd; }
+  .raise-btn { background-color: #20a875; }
+  .sleep-btn { background-color: #6378c8; }
+
+  @media screen and (device: watch-round) {
+    .page { height: 390px; }
+    .header { width: 260px; height: 34px; margin-top: 14px; }
+    .title { font-size: 22px; }
+    .mode { font-size: 15px; }
+    .pet-image { width: 140px; height: 140px; }
+    .talk-box { width: 280px; height: 32px; padding: 0 10px; }
+    .talk-text { width: 260px; font-size: 15px; }
+    .counts { width: 280px; height: 24px; line-height: 24px; font-size: 13px; }
+    .actions { width: 252px; height: 82px; }
+    .action-row { width: 252px; height: 38px; }
+    .action-btn { width: 122px; height: 35px; font-size: 17px; }
+  }
+</style>

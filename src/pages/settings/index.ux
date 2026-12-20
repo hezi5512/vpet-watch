@@ -1,0 +1,129 @@
+<template>
+  <div class="page">
+    <scroll class="scroll-area" scroll-y="true">
+      <div class="content">
+        <div class="header">
+          <text class="title">设置</text>
+        </div>
+
+        <div class="setting-row" onclick="toggleVibrate">
+          <text class="setting-label">震动反馈</text>
+          <text class="setting-value">{{ vibrateText }}</text>
+        </div>
+
+        <input class="{{ resetClass }}" type="button" value="{{ resetText }}" onclick="onReset" />
+
+      </div>
+    </scroll>
+  </div>
+</template>
+
+<script>
+  import prompt from '@blueos.window.prompt'
+  import game from '../../common/game.js'
+
+  export default {
+    data: {
+      vibrateText: '开',
+      resetConfirm: false,
+      resetText: '重置存档',
+      resetClass: 'reset-btn',
+    },
+
+    onInit() {
+      this._resetTimer = null
+    },
+
+    onShow() {
+      const self = this
+      game.sync(function () {
+        self.vibrateText = game.state.vibrate ? '开' : '关'
+      })
+    },
+
+    onHide() { this.clearResetConfirm() },
+    onDestroy() { this.clearResetConfirm() },
+
+    toggleVibrate() {
+      game.state.vibrate = !game.state.vibrate
+      this.vibrateText = game.state.vibrate ? '开' : '关'
+      game.save()
+    },
+
+    onReset() {
+      if (!this.resetConfirm) {
+        this.resetConfirm = true
+        this.resetText = '再次点击确认重置'
+        this.resetClass = 'reset-btn reset-confirm'
+        const self = this
+        this._resetTimer = setTimeout(function () { self.clearResetConfirm() }, 5000)
+        return
+      }
+      game.reset()
+      this.clearResetConfirm()
+      prompt.showToast({ message: '存档已重置', duration: 0 })
+    },
+
+    clearResetConfirm() {
+      if (this._resetTimer) clearTimeout(this._resetTimer)
+      this._resetTimer = null
+      this.resetConfirm = false
+      this.resetText = '重置存档'
+      this.resetClass = 'reset-btn'
+    },
+  }
+</script>
+
+<style>
+  .page, .scroll-area {
+    width: 390px;
+    height: 450px;
+    background-color: #eaf7fd;
+  }
+
+  .content {
+    width: 390px;
+    padding: 10px 20px 34px 20px;
+    flex-direction: column;
+    align-items: center;
+  }
+
+  .header { width: 350px; height: 42px; border-radius: 6px; background-color: #08a1dc; align-items: center; justify-content: center; }
+  .title { width: 350px; height: 40px; font-size: 27px; color: #ffffff; font-weight: bold; text-align: center; }
+
+  .setting-row {
+    width: 350px;
+    height: 62px;
+    margin-top: 8px;
+    padding: 0 18px;
+    border-radius: 6px;
+    background-color: #cfeefa;
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .setting-label { font-size: 20px; color: #13283b; }
+  .setting-value { font-size: 20px; color: #019fe0; font-weight: bold; }
+
+  .reset-btn {
+    width: 350px;
+    height: 58px;
+    margin-top: 14px;
+    border-radius: 6px;
+    background-color: #ffffff;
+    color: #d14b4b;
+    font-size: 20px;
+  }
+
+  .reset-confirm { background-color: #c92a2a; color: #ffffff; }
+  @media screen and (device: watch-round) {
+    .page, .scroll-area { height: 390px; }
+    .content { width: 390px; padding: 14px 55px 36px 55px; }
+    .header { width: 280px; height: 34px; }
+    .title { width: 280px; height: 32px; font-size: 22px; }
+    .setting-row { width: 280px; height: 54px; padding: 0 14px; }
+    .setting-label, .setting-value { font-size: 17px; }
+    .reset-btn { width: 280px; height: 50px; font-size: 17px; }
+  }
+</style>

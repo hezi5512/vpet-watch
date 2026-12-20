@@ -1,0 +1,477 @@
+<template>
+  <div class="page">
+    <div class="header">
+      <text class="title">番茄钟</text>
+      <text class="clock">{{ clockText }}</text>
+    </div>
+
+    <div class="timer-panel">
+      <text class="timer-label">专注倒计时</text>
+      <text class="timer-text">{{ timerText }}</text>
+      <text class="session-text">{{ sessionText }}</text>
+      <div class="progress-track">
+        <div class="progress-fill" style="width: {{ progressPct }}%"></div>
+      </div>
+    </div>
+
+    <div class="duration-row">
+      <text class="duration-label">时长</text>
+      <input class="duration-btn" style="background-color: {{ duration15Bg }}" type="button" value="15 分钟" onclick="select15" />
+      <input class="duration-btn" style="background-color: {{ duration25Bg }}" type="button" value="25 分钟" onclick="select25" />
+      <input class="duration-btn" style="background-color: {{ duration45Bg }}" type="button" value="45 分钟" onclick="select45" />
+    </div>
+
+    <stack class="move-stage">
+      <text class="stage-caption">专注时自由散步</text>
+      <image
+        class="walk-pet"
+        src="{{ petImage }}"
+        style="left: {{ petX }}px; top: {{ petY }}px"
+      />
+    </stack>
+
+    <div class="controls">
+      <input class="control-btn start-btn" type="button" value="{{ controlText }}" onclick="togglePomodoro" />
+      <input class="control-btn reset-btn" type="button" value="重置" onclick="resetPomodoro" />
+    </div>
+    <text class="hint">开始后屏幕常亮 · 计时结束会提醒</text>
+  </div>
+</template>
+
+<script>
+  import brightness from '@blueos.hardware.display.brightness'
+  import prompt from '@blueos.window.prompt'
+  import vibrator from '@blueos.hardware.vibrator.vibrator'
+  import game from '../../common/game.js'
+  import images from '../../common/images.js'
+
+  const LOOP_MS = 500
+  const PET_MIN_X = 16
+  const PET_MAX_X = 190
+  const PET_MIN_Y = 26
+  const PET_MAX_Y = 52
+
+  function pad(value) {
+    return value < 10 ? '0' + value : '' + value
+  }
+
+  export default {
+    data: {
+      loaded: false,
+      clockText: '00:00',
+      selectedMinutes: 25,
+      duration15Bg: '#ffffff',
+      duration25Bg: '#d8f2fb',
+      duration45Bg: '#ffffff',
+      remainingSeconds: 25 * 60,
+      timerText: '25:00',
+      progressPct: 0,
+      sessionText: '准备好专注一会儿',
+      controlText: '开始',
+      isRunning: false,
+      isFinished: false,
+      petX: 100,
+      petY: 34,
+      petImage: '/assets/images/pet/walk_right_1.png',
+    },
+
+    onInit() {
+      this._loopTimer = null
+      this._endTs = 0
+      this._targetX = 150
+      this._targetY = 35
+      this._direction = 'right'
+      this._frame = 0
+    },
+
+    onShow() {
+      const self = this
+      game.sync(function () {
+        self.loaded = true
+        self.startLoop()
+        self.refreshClock()
+        self.refreshTimer()
+      })
+    },
+
+    onHide() {
+      if (this.isRunning) this.pausePomodoro()
+      this.stopLoop()
+      this.disableKeepScreenOn()
+    },
+
+    onDestroy() {
+      if (this.isRunning) this.pausePomodoro()
+      this.stopLoop()
+      this.disableKeepScreenOn()
+    },
+
+    startLoop() {
+      const self = this
+      this.stopLoop()
+      this._loopTimer = setInterval(function () {
+        self.refreshClock()
+        if (self.isRunning) {
+          self.refreshTimer()
+          self.movePet()
+        }
+      }, LOOP_MS)
+    },
+
+    stopLoop() {
+      if (this._loopTimer) clearInterval(this._loopTimer)
+      this._loopTimer = null
+    },
+
+    refreshClock() {
+      const now = new Date()
+      this.clockText = pad(now.getHours()) + ':' + pad(now.getMinutes())
+    },
+
+    refreshTimer() {
+      if (this.isRunning) {
+        this.remainingSeconds = Math.max(
+          0,
+          Math.ceil((this._endTs - Date.now()) / 1000)
+        )
+      }
+      const minutes = Math.floor(this.remainingSeconds / 60)
+      const seconds = this.remainingSeconds % 60
+      this.timerText = pad(minutes) + ':' + pad(seconds)
+      this.progressPct = Math.round(
+        ((this.selectedMinutes * 60 - this.remainingSeconds) /
+          (this.selectedMinutes * 60)) *
+          100
+      )
+      if (this.progressPct < 0) this.progressPct = 0
+      if (this.progressPct > 100) this.progressPct = 100
+      if (this.isRunning && this.remainingSeconds <= 0) {
+        this.completePomodoro()
+      }
+    },
+
+    select15() {
+      this.selectDuration(15)
+    },
+
+    select25() {
+      this.selectDuration(25)
+    },
+
+    select45() {
+      this.selectDuration(45)
+    },
+
+    selectDuration(minutes) {
+      if (this.isRunning) {
+        prompt.showToast({ message: '请先暂停番茄钟', duration: 0 })
+        return
+      }
+      this.selectedMinutes = minutes
+      this.duration15Bg = minutes === 15 ? '#d8f2fb' : '#ffffff'
+      this.duration25Bg = minutes === 25 ? '#d8f2fb' : '#ffffff'
+      this.duration45Bg = minutes === 45 ? '#d8f2fb' : '#ffffff'
+      this.remainingSeconds = minutes * 60
+      this.isFinished = false
+      this.controlText = '开始'
+      this.sessionText = minutes + ' 分钟专注，准备开始'
+      this.refreshTimer()
+    },
+
+    togglePomodoro() {
+      if (this.isRunning) {
+        this.pausePomodoro()
+        return
+      }
+      this.startPomodoro()
+    },
+
+    startPomodoro() {
+      if (this.isFinished || this.remainingSeconds <= 0) {
+        this.remainingSeconds = this.selectedMinutes * 60
+        this.isFinished = false
+      }
+      this.isRunning = true
+      this.controlText = '暂停'
+      this.sessionText = '专注中 · 屏幕常亮'
+      this._endTs = Date.now() + this.remainingSeconds * 1000
+      this.chooseTarget()
+      this.enableKeepScreenOn()
+      this.refreshTimer()
+    },
+
+    pausePomodoro() {
+      if (this.isRunning) {
+        this.refreshTimer()
+        if (this.isFinished) return
+      }
+      this.isRunning = false
+      this.controlText = '继续'
+      this.sessionText = '已暂停，继续保持专注'
+      this.disableKeepScreenOn()
+    },
+
+    resetPomodoro() {
+      this.isRunning = false
+      this.isFinished = false
+      this.remainingSeconds = this.selectedMinutes * 60
+      this.controlText = '开始'
+      this.sessionText = '准备好专注一会儿'
+      this.disableKeepScreenOn()
+      this.refreshTimer()
+    },
+
+    completePomodoro() {
+      this.isRunning = false
+      this.isFinished = true
+      this.controlText = '再来一轮'
+      this.sessionText = '专注完成，休息一下吧'
+      this.disableKeepScreenOn()
+      if (game.state.vibrate) {
+        try {
+          vibrator.vibrate({ mode: 'short' })
+        } catch (e) {}
+      }
+      prompt.showToast({ message: '番茄钟完成啦', duration: 0 })
+    },
+
+    enableKeepScreenOn() {
+      const self = this
+      try {
+        brightness.setKeepScreenOn({
+          keepScreenOn: true,
+          fail() {
+            if (self.isRunning) self.sessionText = '专注中 · 常亮请求失败'
+          },
+        })
+      } catch (e) {
+        this.sessionText = '专注中 · 常亮请求失败'
+      }
+    },
+
+    disableKeepScreenOn() {
+      try {
+        brightness.setKeepScreenOn({ keepScreenOn: false })
+      } catch (e) {}
+    },
+
+    chooseTarget() {
+      this._targetX =
+        PET_MIN_X + Math.floor(Math.random() * (PET_MAX_X - PET_MIN_X + 1))
+      this._targetY =
+        PET_MIN_Y + Math.floor(Math.random() * (PET_MAX_Y - PET_MIN_Y + 1))
+    },
+
+    movePet() {
+      const dx = this._targetX - this.petX
+      const dy = this._targetY - this.petY
+      const distance = Math.sqrt(dx * dx + dy * dy)
+      if (distance < 3) {
+        this.petX = this._targetX
+        this.petY = this._targetY
+        this.chooseTarget()
+        return
+      }
+      const step = Math.min(5, distance)
+      if (Math.abs(dx) >= 1) this._direction = dx < 0 ? 'left' : 'right'
+      this.petX = Math.round(this.petX + (dx / distance) * step)
+      this.petY = Math.round(this.petY + (dy / distance) * step)
+      this._frame = (this._frame + 1) % 3
+      this.petImage = images.getMove(this._direction, this._frame)
+    },
+
+    vibrate() {
+      if (!game.state.vibrate) return
+      try {
+        vibrator.vibrate({ mode: 'short' })
+      } catch (e) {}
+    },
+  }
+</script>
+
+<style>
+  .page {
+    width: 390px;
+    height: 450px;
+    flex-direction: column;
+    align-items: center;
+    background-color: #eaf7fd;
+  }
+
+  .header {
+    width: 350px;
+    height: 42px;
+    margin-top: 12px;
+    padding: 0 14px;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    border-radius: 6px;
+    background-color: #08a1dc;
+  }
+
+  .title {
+    font-size: 26px;
+    color: #ffffff;
+    font-weight: bold;
+  }
+
+  .clock {
+    font-size: 21px;
+    color: #e9f8fe;
+  }
+
+  .timer-panel {
+    width: 350px;
+    height: 82px;
+    margin-top: 7px;
+    padding: 6px 14px;
+    flex-direction: column;
+    align-items: center;
+    border-radius: 7px;
+    background-color: #ffffff;
+  }
+
+  .timer-label {
+    width: 322px;
+    height: 18px;
+    font-size: 14px;
+    color: #5a7180;
+    text-align: center;
+  }
+
+  .timer-text {
+    width: 322px;
+    height: 36px;
+    line-height: 36px;
+    font-size: 32px;
+    color: #13283b;
+    font-weight: bold;
+    text-align: center;
+  }
+
+  .session-text {
+    width: 322px;
+    height: 18px;
+    font-size: 14px;
+    color: #496575;
+    text-align: center;
+    lines: 1;
+    text-overflow: ellipsis;
+  }
+
+  .progress-track {
+    width: 322px;
+    height: 6px;
+    margin-top: 3px;
+    border-radius: 3px;
+    background-color: #c5dce6;
+  }
+
+  .progress-fill {
+    height: 6px;
+    border-radius: 3px;
+    background-color: #f4a000;
+  }
+
+  .duration-row {
+    width: 350px;
+    height: 32px;
+    margin-top: 6px;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .duration-label {
+    width: 40px;
+    font-size: 15px;
+    color: #496575;
+  }
+
+  .duration-btn {
+    width: 94px;
+    height: 30px;
+    border-radius: 5px;
+    background-color: #ffffff;
+    color: #1d7fbd;
+    font-size: 14px;
+  }
+
+  .move-stage {
+    width: 350px;
+    height: 168px;
+    margin-top: 6px;
+    position: relative;
+    overflow: hidden;
+    border-radius: 8px;
+    background-color: #ffffff;
+  }
+
+  .stage-caption {
+    width: 350px;
+    height: 24px;
+    padding-left: 12px;
+    line-height: 24px;
+    font-size: 14px;
+    color: #7b96a5;
+  }
+
+  .walk-pet {
+    width: 100px;
+    height: 100px;
+    position: absolute;
+    object-fit: contain;
+  }
+
+  .controls {
+    width: 350px;
+    height: 48px;
+    margin-top: 6px;
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .control-btn {
+    width: 169px;
+    height: 44px;
+    border-radius: 6px;
+    color: #ffffff;
+    font-size: 21px;
+  }
+
+  .start-btn { background-color: #20a875; }
+  .reset-btn { background-color: #6378c8; }
+
+  .hint {
+    width: 350px;
+    height: 22px;
+    line-height: 22px;
+    font-size: 13px;
+    color: #7b96a5;
+    text-align: center;
+  }
+
+  @media screen and (device: watch-round) {
+    .page { height: 390px; }
+    .header { width: 286px; height: 34px; margin-top: 28px; padding: 0 10px; }
+    .title { font-size: 21px; }
+    .clock { font-size: 17px; }
+    .timer-panel { width: 286px; height: 72px; margin-top: 5px; padding: 4px 10px; }
+    .timer-label { width: 266px; height: 15px; font-size: 12px; }
+    .timer-text { width: 266px; height: 31px; line-height: 31px; font-size: 27px; }
+    .session-text { width: 266px; height: 16px; font-size: 12px; }
+    .progress-track { width: 266px; height: 5px; margin-top: 2px; }
+    .progress-fill { height: 5px; }
+    .duration-row { width: 286px; height: 27px; margin-top: 4px; }
+    .duration-label { width: 32px; font-size: 13px; }
+    .duration-btn { width: 76px; height: 26px; font-size: 12px; }
+    .move-stage { width: 286px; height: 140px; margin-top: 4px; }
+    .stage-caption { width: 286px; height: 20px; line-height: 20px; padding-left: 9px; font-size: 12px; }
+    .walk-pet { width: 84px; height: 84px; }
+    .controls { width: 286px; height: 40px; margin-top: 4px; }
+    .control-btn { width: 138px; height: 37px; font-size: 17px; }
+    .hint { width: 286px; height: 18px; line-height: 18px; font-size: 11px; }
+  }
+</style>

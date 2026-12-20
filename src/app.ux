@@ -1,0 +1,16 @@
+<script>
+  import './global.js'
+  import game from './common/game.js'
+
+  export default {
+    onCreate() {},
+    onShow() {},
+    onHide() {
+      // 切后台立即存档，防止进程被杀丢进度
+      game.save()
+    },
+    onDestroy() {
+      game.save()
+    },
+  }
+</script>

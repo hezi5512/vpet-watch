@@ -1,0 +1,58 @@
+{
+  "package": "com.vpet.watch",
+  "name": "虚拟桌宠",
+  "versionName": "1.0.1",
+  "versionCode": 8,
+  "appCategory": ["other"],
+  "icon": "/assets/images/logo.png",
+  "features": [
+    { "name": "blueos.app.appmanager.router" },
+    { "name": "blueos.window.prompt" },
+    { "name": "blueos.storage.storage" },
+    { "name": "blueos.hardware.vibrator.vibrator" },
+    { "name": "blueos.hardware.display.brightness" }
+  ],
+  "permissions": [],
+  "deviceTypeList": ["watch", "watch-square"],
+  "config": {
+    "designWidth": 390
+  },
+  "router": {
+    "entry": "pages/index",
+    "pages": {
+      "pages/index": {
+        "component": "index"
+      },
+      "pages/stats": {
+        "component": "index"
+      },
+      "pages/shop": {
+        "component": "index"
+      },
+      "pages/work": {
+        "component": "index"
+      },
+      "pages/interact": {
+        "component": "index"
+      },
+      "pages/gallery": {
+        "component": "index"
+      },
+      "pages/photo": {
+        "component": "index"
+      },
+      "pages/settings": {
+        "component": "index"
+      },
+      "pages/about": {
+        "component": "index"
+      },
+      "pages/pomodoro": {
+        "component": "index"
+      }
+    }
+  },
+  "display": {
+    "backgroundColor": "#eaf7fd"
+  }
+}

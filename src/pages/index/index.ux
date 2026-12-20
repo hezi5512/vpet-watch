@@ -1,0 +1,718 @@
+<template>
+  <div class="page">
+    <div class="loading" if="{{!loaded}}">
+      <text class="loading-text">加载中...</text>
+    </div>
+
+    <div class="main" if="{{loaded}}">
+      <div class="topbar" onclick="goStats">
+        <text class="topbar-text">Lv.{{ level }}</text>
+        <text class="topbar-status">{{ modeText }}</text>
+        <text class="topbar-text topbar-money">¥{{ money }}</text>
+      </div>
+
+      <div class="speech">
+        <text class="speech-text">{{ talkText }}</text>
+        <div class="speech-actions">
+          <input class="about-btn" type="button" value="番茄钟" onclick="goPomodoro" />
+          <input class="about-btn" type="button" value="关于" onclick="goAbout" />
+        </div>
+      </div>
+
+      <stack class="pet-area" onclick="onPetTap">
+        <image class="pet-img" src="{{ petImage }}" />
+        <text class="float-tip">{{ floatTip }}</text>
+      </stack>
+
+      <div class="bars">
+        <div class="bar-row">
+          <text class="bar-label">饱</text>
+          <div class="bar-track">
+            <div class="bar-fill fill-food" style="width: {{ foodPct }}%"></div>
+          </div>
+        </div>
+        <div class="bar-row">
+          <text class="bar-label">渴</text>
+          <div class="bar-track">
+            <div class="bar-fill fill-drink" style="width: {{ drinkPct }}%"></div>
+          </div>
+        </div>
+        <div class="bar-row">
+          <text class="bar-label">心</text>
+          <div class="bar-track">
+            <div class="bar-fill fill-feeling" style="width: {{ feelingPct }}%"></div>
+          </div>
+        </div>
+        <div class="bar-row">
+          <text class="bar-label">力</text>
+          <div class="bar-track">
+            <div class="bar-fill fill-strength" style="width: {{ strengthPct }}%"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="actions-grid" if="{{ isIdle }}">
+        <div class="action-row">
+          <input class="action-btn feed-btn" type="button" value="投喂" onclick="goShop" />
+          <input class="action-btn interact-btn" type="button" value="互动" onclick="goInteract" />
+        </div>
+        <div class="action-row">
+          <input class="action-btn activity-btn" type="button" value="活动" onclick="goWork" />
+          <input class="action-btn gallery-btn" type="button" value="图库" onclick="goGallery" />
+        </div>
+      </div>
+
+      <div class="busy-actions" if="{{ isWork }}">
+        <text class="work-info">{{ workName }}中 · 剩{{ workRemainMin }}分 · +{{ workAccum }}</text>
+        <input class="wide-btn stop-btn" type="button" value="结束活动" onclick="onStopWork" />
+      </div>
+
+      <div class="busy-actions" if="{{ isSleep }}">
+        <text class="work-info">正在睡觉，体力持续恢复</text>
+        <div class="action-row compact-row">
+          <input class="small-btn wake-btn" type="button" value="唤醒" onclick="onSleep" />
+          <input class="small-btn gallery-btn" type="button" value="图库" onclick="goGallery" />
+        </div>
+      </div>
+    </div>
+
+    <div class="overlay" if="{{ showOffline }}">
+      <div class="overlay-card">
+        <text class="overlay-title">欢迎回来</text>
+        <text class="overlay-line">离开了 {{ offlineAwayText }}</text>
+        <text class="overlay-line" if="{{ offlineCapText }}">{{ offlineCapText }}</text>
+        <text class="overlay-line" if="{{ offlineMoneyText }}">{{ offlineMoneyText }}</text>
+        <text class="overlay-line" if="{{ offlineExpText }}">{{ offlineExpText }}</text>
+        <text class="overlay-line" if="{{ offlineLevelText }}">{{ offlineLevelText }}</text>
+        <text class="overlay-line" if="{{ offlineStatText }}">{{ offlineStatText }}</text>
+        <input class="overlay-btn" type="button" value="知道了" onclick="closeOffline" />
+      </div>
+    </div>
+  </div>
+</template>
+
+<script>
+  import router from '@blueos.app.appmanager.router'
+  import prompt from '@blueos.window.prompt'
+  import vibrator from '@blueos.hardware.vibrator.vibrator'
+  import game from '../../common/game.js'
+  import images from '../../common/images.js'
+
+  const TICK_MS = 15000
+  const ANIMATION_MS = 650
+  const STARTUP_SPECIAL_CHANCE = 0.12
+  const IDLE_SPECIAL_CHANCE = 0.03
+  const SPECIAL_DURATION_MS = 3800
+  const SPECIAL_ACTIONS = [
+    { id: 'special_sit', talk: '坐一会儿，看看你在做什么。' },
+    { id: 'special_yawn', talk: '哈啊……伸个懒腰。' },
+    { id: 'special_bubbles', talk: '今天也要闪闪发光！' },
+    { id: 'special_meow', talk: '喵一下，也算认真互动。' },
+  ]
+  const IDLE_TALKS = [
+    '今天也要一起好好生活。',
+    '主人回来啦，要陪我做什么？',
+    '不工作的时候，就来玩一会吧。',
+    '好感度也是需要认真经营的！',
+    '图库里又多了一段回忆吗？',
+  ]
+
+  export default {
+    data: {
+      loaded: false,
+      level: 1,
+      money: 0,
+      foodPct: 100,
+      drinkPct: 100,
+      feelingPct: 60,
+      strengthPct: 100,
+      mode: 'Nomal',
+      modeText: '普通',
+      talkText: '',
+      petState: 'idle',
+      isIdle: true,
+      isWork: false,
+      isSleep: false,
+      workName: '',
+      workRemainMin: 0,
+      workAccum: 0,
+      petImage: '/assets/images/pet/idle_nomal_1.png',
+      frame: 0,
+      floatTip: '',
+      showOffline: false,
+      offlineAwayText: '',
+      offlineCapText: '',
+      offlineMoneyText: '',
+      offlineExpText: '',
+      offlineLevelText: '',
+      offlineStatText: '',
+    },
+
+    onInit() {
+      this._timer = null
+      this._animationTimer = null
+      this._overlay = null
+      this._overlayTimer = null
+      this._specialTalk = ''
+      this._floatTimer = null
+      this._lastPetTap = 0
+      this._tickCount = 0
+      this._startupSpecialChecked = false
+    },
+
+    onShow() {
+      const self = this
+      game.sync(function () {
+        self.loaded = true
+        game.tick()
+        self.checkOffline()
+        self.refresh()
+        self.startTimer()
+        self.maybePlayStartupSpecial()
+      })
+    },
+
+    onHide() {
+      this.stopTimer()
+      this.stopTransientEffects()
+      game.save()
+    },
+
+    onDestroy() {
+      this.stopTimer()
+      this.stopTransientEffects()
+    },
+
+    startTimer() {
+      const self = this
+      this.stopTimer()
+      this._timer = setInterval(function () {
+        game.tick()
+        self._tickCount += 1
+        if (self._tickCount % 4 === 0) game.save()
+        self.refresh()
+        self.maybePlayIdleSpecial()
+      }, TICK_MS)
+      this._animationTimer = setInterval(function () {
+        self.frame = (self.frame + 1) % 8
+        self.refreshPetImage()
+      }, ANIMATION_MS)
+    },
+
+    stopTimer() {
+      if (this._timer) {
+        clearInterval(this._timer)
+        this._timer = null
+      }
+      if (this._animationTimer) {
+        clearInterval(this._animationTimer)
+        this._animationTimer = null
+      }
+    },
+
+    refresh() {
+      const v = game.getView()
+      this.level = v.level
+      this.money = v.money
+      this.foodPct = v.foodPct
+      this.drinkPct = v.drinkPct
+      this.feelingPct = v.feelingPct
+      this.strengthPct = v.strengthPct
+      this.mode = v.mode
+      this.modeText = v.modeText
+      this.petState = v.petState
+      this.isIdle = v.petState === 'idle'
+      this.isWork = v.petState === 'work'
+      this.isSleep = v.petState === 'sleep'
+      this.workName = v.workName
+      this.workRemainMin = v.workRemainMin
+      this.workAccum = v.workAccum
+      this.talkText = this._specialTalk || this.buildTalk(v)
+      this.petImage = images.get(
+        v.petState,
+        v.mode,
+        v.workGraph,
+        this.frame,
+        this._overlay
+      )
+    },
+
+    refreshPetImage() {
+      if (!this.loaded) return
+      const v = game.getView()
+      this.petImage = images.get(
+        v.petState,
+        v.mode,
+        v.workGraph,
+        this.frame,
+        this._overlay
+      )
+    },
+
+    buildTalk(v) {
+      if (v.petState === 'sleep') return '呼……再睡五分钟。'
+      if (v.petState === 'work') return v.workName + '进行中，回来记得夸我。'
+      if (v.mode === 'Ill') return '不太舒服，想吃点药……'
+      if (v.foodPct < 25) return '肚子空空的，投喂时间到了。'
+      if (v.drinkPct < 25) return '好渴，想喝点东西。'
+      if (v.feelingPct < 35) return '今天有点没精神，陪陪我吧。'
+      const index = Math.floor(Date.now() / 60000) % IDLE_TALKS.length
+      return IDLE_TALKS[index]
+    },
+
+    checkOffline() {
+      const sum = game.offlineSummary
+      if (!sum || sum.awayMin < 5) {
+        game.offlineSummary = null
+        return
+      }
+      const h = Math.floor(sum.awayMin / 60)
+      const m = sum.awayMin % 60
+      this.offlineAwayText = (h > 0 ? h + ' 小时 ' : '') + m + ' 分钟'
+      this.offlineCapText = sum.awayMin > sum.cappedMin ? '本次按上限 8 小时结算' : ''
+      this.offlineMoneyText = sum.moneyDiff > 0 ? '工作收入 ¥' + sum.moneyDiff : ''
+      this.offlineExpText = sum.expDiff > 0 ? '经验 +' + sum.expDiff : ''
+      this.offlineLevelText = sum.levelDiff > 0 ? '等级 +' + sum.levelDiff : ''
+      const parts = []
+      if (sum.foodDiff < 0) parts.push('饱食 ' + sum.foodDiff)
+      if (sum.drinkDiff < 0) parts.push('口渴 ' + sum.drinkDiff)
+      if (sum.feelingDiff < 0) parts.push('心情 ' + sum.feelingDiff)
+      if (sum.healthDiff < 0) parts.push('健康 ' + sum.healthDiff)
+      this.offlineStatText = parts.join('  ')
+      this.showOffline = true
+      game.offlineSummary = null
+    },
+
+    closeOffline() {
+      this.showOffline = false
+      this.maybePlayStartupSpecial()
+    },
+
+    onPetTap() {
+      const now = Date.now()
+      if (now - this._lastPetTap < 1000) return
+      this._lastPetTap = now
+      const r = game.pet()
+      if (r.ok) {
+        this.vibrate()
+        this.showFloatTip(r.feelingGain > 0 ? '心情+1' : '互动+1')
+        this.playOverlay('touch', 800)
+        this.talkText = '嘿嘿，再摸一下。'
+      } else {
+        prompt.showToast({ message: r.msg, duration: 0 })
+      }
+      this.refresh()
+    },
+
+    onSleep() {
+      const r = game.toggleSleep()
+      prompt.showToast({ message: r.msg, duration: 0 })
+      if (r.ok) this.vibrate()
+      this.refresh()
+    },
+
+    onStopWork() {
+      const r = game.stopWork()
+      prompt.showToast({ message: r.msg, duration: 0 })
+      if (r.ok) this.vibrate()
+      this.refresh()
+    },
+
+    goShop() {
+      router.push({ uri: 'pages/shop' })
+    },
+
+    goInteract() {
+      router.push({ uri: 'pages/interact' })
+    },
+
+    goWork() {
+      router.push({ uri: 'pages/work' })
+    },
+
+    goGallery() {
+      router.push({ uri: 'pages/gallery' })
+    },
+
+    goStats() {
+      router.push({ uri: 'pages/stats' })
+    },
+
+    goAbout() {
+      router.push({ uri: 'pages/about' })
+    },
+
+    goPomodoro() {
+      router.push({ uri: 'pages/pomodoro' })
+    },
+
+    playOverlay(kind, duration) {
+      const self = this
+      this.clearOverlayEffect()
+      this._overlay = kind
+      this._overlayTimer = setTimeout(function () {
+        self.clearOverlayEffect()
+        self.refresh()
+      }, duration)
+      this.refresh()
+    },
+
+    maybePlayStartupSpecial() {
+      if (this._startupSpecialChecked || this.showOffline) return
+      this._startupSpecialChecked = true
+      if (game.state.petState !== 'idle') return
+      if (Math.random() < STARTUP_SPECIAL_CHANCE) this.playRandomSpecial()
+    },
+
+    maybePlayIdleSpecial() {
+      if (this._overlay || game.state.petState !== 'idle') return
+      if (Math.random() < IDLE_SPECIAL_CHANCE) this.playRandomSpecial()
+    },
+
+    playRandomSpecial() {
+      const index = Math.floor(Math.random() * SPECIAL_ACTIONS.length)
+      const action = SPECIAL_ACTIONS[index]
+      this.playSpecial(action.id, action.talk)
+    },
+
+    playSpecial(kind, talk) {
+      const self = this
+      this.clearOverlayEffect()
+      this._overlay = kind
+      this._specialTalk = talk
+      this._overlayTimer = setTimeout(function () {
+        self.clearOverlayEffect()
+        self.refresh()
+      }, SPECIAL_DURATION_MS)
+      this.refresh()
+    },
+
+    clearOverlayEffect() {
+      if (this._overlayTimer) clearTimeout(this._overlayTimer)
+      this._overlayTimer = null
+      this._overlay = null
+      this._specialTalk = ''
+    },
+
+    showFloatTip(text) {
+      const self = this
+      this.floatTip = text
+      if (this._floatTimer) clearTimeout(this._floatTimer)
+      this._floatTimer = setTimeout(function () {
+        self.floatTip = ''
+        self._floatTimer = null
+      }, 900)
+    },
+
+    stopTransientEffects() {
+      this.clearOverlayEffect()
+      if (this._floatTimer) clearTimeout(this._floatTimer)
+      this._floatTimer = null
+      this.floatTip = ''
+    },
+
+    vibrate() {
+      if (!game.state.vibrate) return
+      try {
+        vibrator.vibrate({ mode: 'short' })
+      } catch (e) {}
+    },
+  }
+</script>
+
+<style>
+  .page {
+    width: 390px;
+    height: 450px;
+    flex-direction: column;
+    background-color: #eaf7fd;
+    position: relative;
+  }
+
+  .loading {
+    width: 390px;
+    height: 450px;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .loading-text {
+    font-size: 24px;
+    color: #5a7180;
+  }
+
+  .main {
+    width: 390px;
+    height: 450px;
+    flex-direction: column;
+    align-items: center;
+  }
+
+  .topbar {
+    width: 316px;
+    height: 36px;
+    margin-top: 12px;
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+    border-radius: 6px;
+    background-color: #08a1dc;
+  }
+
+  .topbar-text {
+    width: 76px;
+    font-size: 21px;
+    color: #ffffff;
+    font-weight: bold;
+  }
+
+  .topbar-money { text-align: right; }
+
+  .topbar-status {
+    width: 136px;
+    font-size: 16px;
+    color: #e9f8fe;
+    text-align: center;
+  }
+
+  .speech {
+    width: 350px;
+    height: 36px;
+    margin-top: 2px;
+    padding: 0 12px;
+    border-radius: 6px;
+    background-color: #ffffff;
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .speech-text {
+    width: 194px;
+    font-size: 17px;
+    color: #13283b;
+    lines: 1;
+    text-overflow: ellipsis;
+  }
+
+  .about-btn {
+    width: 60px;
+    height: 28px;
+    border-radius: 5px;
+    background-color: #08a1dc;
+    color: #ffffff;
+    font-size: 14px;
+  }
+
+  .speech-actions {
+    width: 124px;
+    height: 28px;
+    flex-direction: row;
+    justify-content: space-between;
+  }
+
+  .pet-area {
+    width: 210px;
+    height: 184px;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .pet-img {
+    width: 184px;
+    height: 184px;
+    object-fit: contain;
+  }
+
+  .float-tip {
+    width: 88px;
+    height: 28px;
+    margin-left: 146px;
+    margin-top: 16px;
+    font-size: 20px;
+    color: #f4a000;
+    font-weight: bold;
+  }
+
+  .bars {
+    width: 350px;
+    height: 56px;
+    flex-direction: column;
+  }
+
+  .bar-row {
+    width: 350px;
+    height: 14px;
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .bar-label {
+    width: 26px;
+    height: 14px;
+    font-size: 14px;
+    line-height: 14px;
+    color: #496575;
+  }
+
+  .bar-track {
+    width: 324px;
+    height: 7px;
+    border-radius: 3px;
+    background-color: #c5dce6;
+  }
+
+  .bar-fill {
+    height: 7px;
+    border-radius: 3px;
+  }
+
+  .fill-food { background-color: #ff9f43; }
+  .fill-drink { background-color: #4dabf7; }
+  .fill-feeling { background-color: #f783ac; }
+  .fill-strength { background-color: #69db7c; }
+
+  .actions-grid {
+    width: 350px;
+    height: 106px;
+    flex-direction: column;
+    justify-content: space-around;
+  }
+
+  .action-row {
+    width: 350px;
+    height: 48px;
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .action-btn {
+    width: 169px;
+    height: 44px;
+    border-radius: 6px;
+    color: #ffffff;
+    font-size: 21px;
+  }
+
+  .feed-btn { background-color: #08a1dc; }
+  .interact-btn { background-color: #1d7fbd; }
+  .activity-btn { background-color: #20a875; }
+  .gallery-btn { background-color: #f4a000; }
+
+  .busy-actions {
+    width: 350px;
+    height: 104px;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .work-info {
+    width: 350px;
+    height: 34px;
+    font-size: 18px;
+    line-height: 30px;
+    color: #294758;
+    text-align: center;
+    lines: 1;
+  }
+
+  .wide-btn {
+    width: 220px;
+    height: 46px;
+    border-radius: 6px;
+    color: #ffffff;
+    font-size: 21px;
+  }
+
+  .stop-btn { background-color: #d14b4b; }
+  .compact-row { width: 260px; }
+
+  .small-btn {
+    width: 124px;
+    height: 44px;
+    border-radius: 6px;
+    color: #ffffff;
+    font-size: 20px;
+  }
+
+  .wake-btn { background-color: #1d7fbd; }
+
+  .overlay {
+    width: 390px;
+    height: 450px;
+    position: absolute;
+    left: 0;
+    top: 0;
+    align-items: center;
+    justify-content: center;
+    background-color: rgba(0, 0, 0, 0.78);
+  }
+
+  .overlay-card {
+    width: 330px;
+    flex-direction: column;
+    align-items: center;
+    border-radius: 8px;
+    background-color: #ffffff;
+    padding: 14px;
+  }
+
+  .overlay-title {
+    height: 38px;
+    font-size: 27px;
+    color: #13283b;
+    font-weight: bold;
+  }
+
+  .overlay-line {
+    width: 302px;
+    height: 27px;
+    font-size: 18px;
+    line-height: 27px;
+    color: #496575;
+    lines: 1;
+  }
+
+  .overlay-btn {
+    width: 170px;
+    height: 48px;
+    margin-top: 10px;
+    border-radius: 6px;
+    background-color: #08a1dc;
+    color: #ffffff;
+    font-size: 21px;
+  }
+
+  @media screen and (device: watch-round) {
+    .page, .loading, .main, .overlay { height: 390px; }
+    .topbar { width: 244px; height: 32px; margin-top: 28px; }
+    .topbar-text { width: 62px; font-size: 17px; }
+    .topbar-status { width: 104px; font-size: 14px; }
+    .speech { width: 286px; height: 30px; margin-top: 0; padding: 0 10px; }
+    .speech-text { width: 132px; font-size: 14px; }
+    .about-btn { width: 58px; height: 24px; font-size: 12px; }
+    .speech-actions { width: 120px; height: 24px; }
+    .pet-area { width: 170px; height: 130px; }
+    .pet-img { width: 130px; height: 130px; }
+    .float-tip { margin-left: 112px; margin-top: 10px; font-size: 16px; }
+    .bars { width: 280px; height: 48px; }
+    .bar-row { width: 280px; height: 12px; }
+    .bar-label { width: 26px; font-size: 12px; }
+    .bar-track { width: 254px; height: 6px; }
+    .bar-fill { height: 6px; }
+    .actions-grid { width: 252px; height: 76px; }
+    .action-row { width: 252px; height: 36px; }
+    .action-btn { width: 122px; height: 34px; font-size: 17px; }
+    .busy-actions { width: 270px; height: 76px; }
+    .work-info { width: 270px; height: 28px; font-size: 15px; line-height: 25px; }
+    .wide-btn { width: 176px; height: 38px; font-size: 18px; }
+    .compact-row { width: 230px; }
+    .small-btn { width: 110px; height: 36px; font-size: 17px; }
+    .overlay-card { width: 292px; padding: 12px; }
+    .overlay-title { height: 34px; font-size: 24px; }
+    .overlay-line { width: 268px; height: 24px; font-size: 16px; line-height: 24px; }
+    .overlay-btn { width: 150px; height: 42px; font-size: 18px; }
+  }
+</style>

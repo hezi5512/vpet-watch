@@ -1,0 +1,178 @@
+<template>
+  <div class="page">
+    <div class="header">
+      <text class="header-title">活动</text>
+      <text class="header-level">Lv.{{ level }}</text>
+    </div>
+
+    <div class="categories">
+      <input class="{{ workClass }}" type="button" value="工作" onclick="showWork" />
+      <input class="{{ studyClass }}" type="button" value="学习" onclick="showStudy" />
+      <input class="{{ playClass }}" type="button" value="玩耍" onclick="showPlay" />
+    </div>
+
+    <list class="work-list">
+      <list-item type="work" class="work-row" for="{{ workList }}" tid="id">
+        <div class="{{ $item.rowClass }}" onclick="start($item.id)">
+          <div class="work-line1">
+            <text class="work-name">{{ $item.name }}</text>
+            <text class="work-reward">{{ $item.rewardText }}</text>
+          </div>
+          <text class="work-detail">{{ $item.detailText }}</text>
+        </div>
+      </list-item>
+    </list>
+  </div>
+</template>
+
+<script>
+  import router from '@blueos.app.appmanager.router'
+  import prompt from '@blueos.window.prompt'
+  import game from '../../common/game.js'
+  import WORKS from '../../common/works.js'
+
+  export default {
+    data: {
+      level: 1,
+      category: 'Work',
+      workList: [],
+      workClass: 'category-btn category-active',
+      studyClass: 'category-btn',
+      playClass: 'category-btn',
+    },
+
+    onShow() {
+      const self = this
+      game.sync(function () {
+        self.refresh()
+      })
+    },
+
+    refresh() {
+      const v = game.getView()
+      this.level = v.level
+      const list = []
+      for (let i = 0; i < WORKS.length; i++) {
+        const w = WORKS[i]
+        if (w.type !== this.category) continue
+        const total = Math.round(w.timeMin * 0.2 * w.moneyBase * 1.5 * (1 + w.finishBonus))
+        const enabled = v.level >= w.levelLimit && v.mode !== 'Ill'
+        let detail = w.timeMin + '分钟'
+        if (w.levelLimit > 0) detail += ' · 需Lv.' + w.levelLimit
+        if (w.type === 'Play' && w.feelingCost < 0) detail += ' · 持续恢复心情'
+        list.push({
+          id: w.id,
+          name: w.name,
+          rewardText: w.type === 'Work' ? '¥' + total : '经验 +' + total,
+          detailText: detail,
+          rowClass: enabled ? 'work-info' : 'work-info work-disabled',
+        })
+      }
+      this.workList = list
+    },
+
+    setCategory(category) {
+      this.category = category
+      this.workClass = category === 'Work' ? 'category-btn category-active' : 'category-btn'
+      this.studyClass = category === 'Study' ? 'category-btn category-active' : 'category-btn'
+      this.playClass = category === 'Play' ? 'category-btn category-active' : 'category-btn'
+      this.refresh()
+    },
+
+    showWork() { this.setCategory('Work') },
+    showStudy() { this.setCategory('Study') },
+    showPlay() { this.setCategory('Play') },
+
+    start(id) {
+      const r = game.startWork(id, function () {
+        router.back()
+      })
+      prompt.showToast({ message: r.msg, duration: 0 })
+    },
+  }
+</script>
+
+<style>
+  .page {
+    width: 390px;
+    height: 450px;
+    flex-direction: column;
+    align-items: center;
+    background-color: #eaf7fd;
+  }
+
+  .header {
+    width: 350px;
+    height: 46px;
+    margin-top: 4px;
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+    border-radius: 6px;
+    background-color: #08a1dc;
+  }
+
+  .header-title { margin-left: 12px; font-size: 27px; color: #ffffff; font-weight: bold; }
+  .header-level { margin-right: 12px; font-size: 20px; color: #fff4c2; }
+
+  .categories {
+    width: 350px;
+    height: 42px;
+    flex-direction: row;
+    justify-content: space-between;
+  }
+
+  .category-btn {
+    width: 112px;
+    height: 36px;
+    border-radius: 5px;
+    background-color: #ffffff;
+    color: #294758;
+    font-size: 17px;
+  }
+
+  .category-active { background-color: #08a1dc; color: #ffffff; }
+  .work-list { width: 350px; height: 358px; }
+  .work-row { width: 350px; height: 92px; }
+
+  .work-info {
+    width: 350px;
+    height: 86px;
+    margin-top: 3px;
+    padding: 8px 12px;
+    flex-direction: column;
+    justify-content: center;
+    border-radius: 6px;
+    background-color: #cfeefa;
+  }
+
+  .work-disabled { opacity: 0.38; }
+
+  .work-line1 {
+    width: 326px;
+    height: 31px;
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .work-name { width: 190px; font-size: 21px; color: #13283b; font-weight: bold; }
+  .work-reward { width: 130px; font-size: 17px; color: #0b9466; text-align: right; }
+  .work-detail { width: 326px; height: 28px; font-size: 15px; line-height: 28px; color: #5a7180; lines: 1; }
+
+  @media screen and (device: watch-round) {
+    .page { height: 390px; }
+    .header { width: 260px; height: 38px; margin-top: 14px; }
+    .header-title { font-size: 21px; }
+    .header-level { font-size: 17px; }
+    .categories { width: 280px; height: 38px; }
+    .category-btn { width: 89px; height: 32px; font-size: 15px; }
+    .work-list { width: 280px; height: 294px; }
+    .work-row { width: 280px; height: 82px; }
+    .work-info { width: 280px; height: 76px; padding: 7px 9px; }
+    .work-line1 { width: 262px; height: 28px; }
+    .work-name { width: 145px; font-size: 18px; }
+    .work-reward { width: 111px; font-size: 14px; }
+    .work-detail { width: 262px; height: 25px; font-size: 13px; line-height: 25px; }
+  }
+</style>

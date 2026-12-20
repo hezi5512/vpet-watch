@@ -1,0 +1,206 @@
+<template>
+  <div class="page">
+    <div class="header">
+      <text class="header-title">投喂</text>
+      <text class="header-money">¥{{ money }}</text>
+    </div>
+
+    <div class="categories">
+      <input class="{{ mealClass }}" type="button" value="餐食" onclick="showMeal" />
+      <input class="{{ drinkClass }}" type="button" value="饮品" onclick="showDrink" />
+      <input class="{{ snackClass }}" type="button" value="零食" onclick="showSnack" />
+      <input class="{{ drugClass }}" type="button" value="药品" onclick="showDrug" />
+    </div>
+
+    <list class="food-list">
+      <list-item type="food" class="food-row" for="{{ foodList }}" tid="id">
+        <div class="food-info" onclick="buy($item.id)">
+          <div class="food-line1">
+            <text class="food-name">{{ $item.name }}</text>
+            <text class="food-price">{{ $item.priceText }}</text>
+          </div>
+          <text class="food-desc">{{ $item.desc }}</text>
+          <text class="food-effect">{{ $item.effectText }}</text>
+        </div>
+      </list-item>
+    </list>
+    <text class="empty-text" if="{{ empty }}">当前没有可用物品</text>
+  </div>
+</template>
+
+<script>
+  import prompt from '@blueos.window.prompt'
+  import vibrator from '@blueos.hardware.vibrator.vibrator'
+  import game from '../../common/game.js'
+  import FOODS from '../../common/foods.js'
+
+  export default {
+    data: {
+      money: 0,
+      foodList: [],
+      category: 'Meal',
+      empty: false,
+      mealClass: 'category-btn category-active',
+      drinkClass: 'category-btn',
+      snackClass: 'category-btn',
+      drugClass: 'category-btn',
+    },
+
+    onShow() {
+      const self = this
+      game.sync(function () {
+        self.refresh()
+      })
+    },
+
+    refresh() {
+      const v = game.getView()
+      this.money = v.money
+      const list = []
+      for (let i = 0; i < FOODS.length; i++) {
+        const f = FOODS[i]
+        const mappedType = f.type === 'Functional' ? 'Drink' : f.type
+        if (mappedType !== this.category) continue
+        if (f.id === 'taiyangxi' && game.state.health >= 60) continue
+        const parts = []
+        if (f.food) parts.push('饱食' + (f.food > 0 ? '+' : '') + f.food)
+        if (f.drink) parts.push('口渴' + (f.drink > 0 ? '+' : '') + f.drink)
+        if (f.feeling) parts.push('心情' + (f.feeling > 0 ? '+' : '') + f.feeling)
+        if (f.strength) parts.push('体力' + (f.strength > 0 ? '+' : '') + f.strength)
+        if (f.health) parts.push('健康' + (f.health > 0 ? '+' : '') + f.health)
+        if (f.exp) parts.push('经验' + (f.exp > 0 ? '+' : '') + f.exp)
+        list.push({
+          id: f.id,
+          name: f.name,
+          desc: f.desc,
+          priceText: f.price > 0 ? '¥' + f.price : '免费',
+          effectText: parts.join(' '),
+        })
+      }
+      this.foodList = list
+      this.empty = list.length === 0
+    },
+
+    setCategory(category) {
+      this.category = category
+      this.mealClass = category === 'Meal' ? 'category-btn category-active' : 'category-btn'
+      this.drinkClass = category === 'Drink' ? 'category-btn category-active' : 'category-btn'
+      this.snackClass = category === 'Snack' ? 'category-btn category-active' : 'category-btn'
+      this.drugClass = category === 'Drug' ? 'category-btn category-active' : 'category-btn'
+      this.refresh()
+    },
+
+    showMeal() { this.setCategory('Meal') },
+    showDrink() { this.setCategory('Drink') },
+    showSnack() { this.setCategory('Snack') },
+    showDrug() { this.setCategory('Drug') },
+
+    buy(id) {
+      const r = game.feed(id)
+      prompt.showToast({ message: r.msg, duration: 0 })
+      if (r.ok && game.state.vibrate) {
+        try {
+          vibrator.vibrate({ mode: 'short' })
+        } catch (e) {}
+      }
+      this.refresh()
+    },
+  }
+</script>
+
+<style>
+  .page {
+    width: 390px;
+    height: 450px;
+    flex-direction: column;
+    align-items: center;
+    background-color: #eaf7fd;
+    position: relative;
+  }
+
+  .header {
+    width: 350px;
+    height: 46px;
+    margin-top: 4px;
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+    border-radius: 6px;
+    background-color: #08a1dc;
+  }
+
+  .header-title { margin-left: 12px; font-size: 27px; color: #ffffff; font-weight: bold; }
+  .header-money { margin-right: 12px; font-size: 22px; color: #fff4c2; font-weight: bold; }
+
+  .categories {
+    width: 350px;
+    height: 42px;
+    flex-direction: row;
+    justify-content: space-between;
+  }
+
+  .category-btn {
+    width: 83px;
+    height: 36px;
+    border-radius: 5px;
+    background-color: #ffffff;
+    color: #294758;
+    font-size: 16px;
+  }
+
+  .category-active { background-color: #08a1dc; color: #ffffff; }
+
+  .food-list { width: 350px; height: 358px; }
+  .food-row { width: 350px; height: 100px; }
+
+  .food-info {
+    width: 350px;
+    height: 94px;
+    margin-top: 3px;
+    padding: 7px 12px;
+    flex-direction: column;
+    border-radius: 6px;
+    background-color: #cfeefa;
+  }
+
+  .food-line1 {
+    width: 326px;
+    height: 29px;
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .food-name { width: 230px; font-size: 20px; color: #13283b; font-weight: bold; lines: 1; }
+  .food-price { width: 90px; font-size: 18px; color: #019fe0; text-align: right; }
+  .food-desc { width: 326px; height: 23px; font-size: 14px; color: #5a7180; lines: 1; text-overflow: ellipsis; }
+  .food-effect { width: 326px; height: 26px; font-size: 15px; line-height: 26px; color: #294758; lines: 1; text-overflow: ellipsis; }
+
+  .empty-text {
+    width: 300px;
+    height: 50px;
+    position: absolute;
+    top: 180px;
+    font-size: 18px;
+    color: #5a7180;
+    text-align: center;
+  }
+
+  @media screen and (device: watch-round) {
+    .page { height: 390px; }
+    .header { width: 260px; height: 38px; margin-top: 14px; }
+    .header-title { font-size: 21px; }
+    .header-money { font-size: 18px; }
+    .categories { width: 280px; height: 38px; }
+    .category-btn { width: 67px; height: 32px; font-size: 14px; }
+    .food-list { width: 280px; height: 294px; }
+    .food-row { width: 280px; height: 90px; }
+    .food-info { width: 280px; height: 84px; padding: 6px 9px; }
+    .food-line1 { width: 262px; height: 26px; }
+    .food-name { width: 180px; font-size: 17px; }
+    .food-price { width: 76px; font-size: 15px; }
+    .food-desc { width: 262px; height: 20px; font-size: 12px; }
+    .food-effect { width: 262px; height: 24px; font-size: 13px; line-height: 24px; }
+    .empty-text { top: 160px; font-size: 16px; }
+  }
+</style>

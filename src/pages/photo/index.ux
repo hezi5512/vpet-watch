@@ -1,0 +1,193 @@
+<template>
+  <div class="page">
+    <scroll class="scroll-area" scroll-y="true">
+      <div class="content" if="{{ exists }}">
+        <div class="header">
+          <text class="title">{{ name }}</text>
+          <text class="type">{{ typeText }}</text>
+        </div>
+
+        <image class="photo" if="{{ unlocked }}" src="{{ image }}" />
+        <div class="locked-photo" if="{{!unlocked}}">
+          <text class="lock-title">未解锁</text>
+          <text class="lock-condition">{{ conditionText }}</text>
+        </div>
+
+        <text class="desc">{{ desc }}</text>
+        <text class="unlock-date" if="{{ unlocked }}">解锁于 {{ unlockedDate }}</text>
+
+        <input
+          class="favorite-btn"
+          if="{{ unlocked }}"
+          type="button"
+          value="{{ favoriteText }}"
+          onclick="toggleFavorite"
+        />
+        <input
+          class="unlock-btn"
+          if="{{!unlocked}}"
+          type="button"
+          value="{{ unlockText }}"
+          onclick="unlock"
+        />
+        <text class="money" if="{{!unlocked}}">现有 ¥{{ money }}</text>
+        <text class="license-note">注：照片图库内容禁止商用</text>
+      </div>
+    </scroll>
+  </div>
+</template>
+
+<script>
+  import prompt from '@blueos.window.prompt'
+  import game from '../../common/game.js'
+
+  export default {
+    data: {
+      id: '',
+      exists: false,
+      name: '',
+      desc: '',
+      image: '',
+      typeText: '',
+      unlocked: false,
+      unlockedDate: '',
+      conditionText: '',
+      favoriteText: '☆ 收藏',
+      unlockText: '',
+      money: 0,
+    },
+
+    onShow() {
+      const self = this
+      game.sync(function () {
+        self.refresh()
+      })
+    },
+
+    refresh() {
+      const p = game.getPhotoView(this.id)
+      if (!p) {
+        this.exists = false
+        return
+      }
+      this.exists = true
+      this.name = p.name
+      this.desc = p.desc
+      this.image = p.image
+      this.typeText = p.typeText
+      this.unlocked = p.unlocked
+      this.unlockedDate = p.unlockedDate
+      this.conditionText = p.conditionText
+      this.favoriteText = p.favorite ? '★ 已收藏' : '☆ 收藏'
+      this.unlockText = p.price > 0 ? '花费 ¥' + p.price + ' 解锁' : '检查解锁条件'
+      this.money = game.getView().money
+    },
+
+    unlock() {
+      const r = game.unlockPhoto(this.id)
+      prompt.showToast({ message: r.msg, duration: 0 })
+      this.refresh()
+    },
+
+    toggleFavorite() {
+      const r = game.togglePhotoFavorite(this.id)
+      prompt.showToast({ message: r.msg, duration: 0 })
+      this.refresh()
+    },
+  }
+</script>
+
+<style>
+  .page, .scroll-area {
+    width: 390px;
+    height: 450px;
+    background-color: #eaf7fd;
+  }
+
+  .content {
+    width: 390px;
+    min-height: 450px;
+    padding: 8px 20px 30px 20px;
+    flex-direction: column;
+    align-items: center;
+  }
+
+  .header {
+    width: 350px;
+    height: 44px;
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+    border-radius: 6px;
+    background-color: #08a1dc;
+  }
+
+  .title { width: 270px; margin-left: 10px; font-size: 25px; color: #ffffff; font-weight: bold; lines: 1; }
+  .type { width: 60px; margin-right: 10px; font-size: 16px; color: #e9f8fe; text-align: right; }
+
+  .photo, .locked-photo {
+    width: 320px;
+    height: 260px;
+    border-radius: 6px;
+  }
+
+  .photo { object-fit: contain; background-color: #ffffff; }
+  .locked-photo { background-color: #cfeefa; align-items: center; justify-content: center; flex-direction: column; }
+  .lock-title { font-size: 30px; color: #5a7180; font-weight: bold; }
+  .lock-condition { width: 280px; margin-top: 12px; font-size: 20px; color: #294758; text-align: center; }
+
+  .desc {
+    width: 330px;
+    min-height: 44px;
+    margin-top: 10px;
+    font-size: 18px;
+    line-height: 24px;
+    color: #13283b;
+    text-align: center;
+    lines: 2;
+  }
+
+  .unlock-date, .money {
+    width: 330px;
+    height: 25px;
+    font-size: 15px;
+    color: #5a7180;
+    text-align: center;
+  }
+
+  .favorite-btn, .unlock-btn {
+    width: 230px;
+    height: 46px;
+    margin-top: 8px;
+    border-radius: 6px;
+    color: #ffffff;
+    font-size: 19px;
+  }
+
+  .favorite-btn { background-color: #f4a000; }
+  .unlock-btn { background-color: #08a1dc; }
+
+  .license-note {
+    width: 330px;
+    height: 28px;
+    margin-top: 10px;
+    font-size: 13px;
+    color: #a05252;
+    text-align: center;
+  }
+
+  @media screen and (device: watch-round) {
+    .page, .scroll-area { height: 390px; }
+    .content { width: 390px; min-height: 390px; padding: 14px 55px 34px 55px; }
+    .header { width: 280px; height: 38px; }
+    .title { width: 214px; font-size: 20px; }
+    .type { width: 60px; font-size: 14px; }
+    .photo, .locked-photo { width: 270px; height: 210px; }
+    .lock-title { font-size: 25px; }
+    .lock-condition { width: 240px; font-size: 17px; }
+    .desc { width: 270px; min-height: 40px; font-size: 16px; line-height: 21px; }
+    .unlock-date, .money { width: 270px; font-size: 13px; }
+    .favorite-btn, .unlock-btn { width: 200px; height: 40px; font-size: 17px; }
+    .license-note { width: 270px; font-size: 12px; }
+  }
+</style>
